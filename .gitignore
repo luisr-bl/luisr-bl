@@ -10,16 +10,34 @@ venv.bak/
 __pycache__/
 *.py[cod]
 *$py.class
+*.so
 
-# Datos del usuario (¡Crítico para la privacidad!)
+# Ocultar todos los datos locales del usuario (¡Crítico para la privacidad en Github!)
 brain_truth/*
 !brain_truth/manifiesto.md
 !brain_truth/mini_notebooklm_truth.md
+!brain_truth/sandboxlm_source/
+!brain_truth/.gitkeep
+
+# Experimentos locales (ignorando data pero manteniendo código)
+experiments/*
+!experiments/*.py
+!experiments/.gitkeep
+
+# Sesiones de chat y bases de datos locales
+sessions/*
+!sessions/.gitkeep
 chat_sessions/
 *.db
 *.sqlite3
 
-# Variables de entorno secretas
+# Logs temporales
+test_output.txt
+output.txt
+output2.txt
+*.log
+
+# Variables de entorno secretas (Auth tokens, etc)
 .env
 .env.local
 .env.*.local
