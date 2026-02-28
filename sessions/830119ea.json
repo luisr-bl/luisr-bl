@@ -1,0 +1,15 @@
+[
+  {
+    "user": "hola",
+    "ai": "¡Hola! 😊 ¿En qué puedo ayudarte? Estoy aquí para responder tus preguntas, ya sea sobre los temas que aparecen en el contexto de documentos que tengo disponible, o sobre cualquier otro tema usando mi conocimiento general. Si necesitas ayuda con código, por ejemplo, puedo escribirlo en bloques markdown. ¡Dime de qué se trata tu consulta!",
+    "sources": [
+      "30-seconds-of-code-master_CODE_OF_CONDUCT.md",
+      "30-seconds-of-code-master_content_snippets_articles_s_7-chrome-extensions-for-web-developers.md",
+      "30-seconds-of-code-master_content_snippets_articles_s_avoiding-bad-advice.md",
+      "Inteligencia_artificial.md",
+      "30-seconds-of-code-master_content_snippets_js_s_array-sorting-shorthand.md",
+      "Aprendizaje_profundo__Wikipedia_la_enciclopedia_libre.md"
+    ],
+    "timestamp": "2026-02-27T21:25:22.793669"
+  }
+]

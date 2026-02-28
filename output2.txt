@@ -1,0 +1,15 @@
+Cargando 3 fuentes de verdad...
+  - Inteligencia_artificial.md cargado (406452 caracteres)
+  - Logica_de_programacion.md cargado (660056 caracteres)
+  - manifiesto.md cargado (1781 caracteres)
+
+Consulta directa: 'que es mini notebooklm'
+
+🔍 Buscando por términos clave: ['mini', 'notebooklm']
+📄 Inteligencia_artificial.md (65 coincidencias)
+📄 Logica_de_programacion.md (1 coincidencias)
+📄 manifiesto.md (1 coincidencias)
+
+🧠 Analizando verdad con IA...
+
+Mini NotebookLM es un proyecto de Inteligencia Artificial que busca proporcionar una herramienta para el análisis y comprensión del contexto correcto, especialmente en situaciones donde se necesita un conocimiento riguroso y validado.

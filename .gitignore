@@ -1,0 +1,29 @@
+# Entornos virtuales
+.venv/
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Caché de Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Datos del usuario (¡Crítico para la privacidad!)
+brain_truth/*
+!brain_truth/manifiesto.md
+!brain_truth/mini_notebooklm_truth.md
+chat_sessions/
+*.db
+*.sqlite3
+
+# Variables de entorno secretas
+.env
+.env.local
+.env.*.local
+
+# Archivos de SO
+.DS_Store
+Thumbs.db

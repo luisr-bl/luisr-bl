@@ -1,0 +1,32 @@
+{
+  "id": "exp_20260227_212239_b0187e",
+  "prompt": "podrías hacer un juego de ajedrez",
+  "category": "general",
+  "status": "error",
+  "error": "El LLM no respondió.",
+  "sources": [
+    "30-seconds-of-code-master_content_snippets_articles_s_7-chrome-extensions-for-web-developers.md",
+    "30-seconds-of-code-master_content_snippets_articles_s_art-of-debugging-meditation.md",
+    "30-seconds-of-code-master_content_snippets_articles_s_code-modularization.md",
+    "30-seconds-of-code-master_content_snippets_articles_s_technical-debt.md",
+    "30-seconds-of-code-master_content_snippets_css_s_circular-progress-bar.md",
+    "30-seconds-of-code-master_CODE_OF_CONDUCT.md",
+    "Inteligencia_artificial.md",
+    "Logica_de_programacion.md",
+    "Aprendizaje_profundo__Wikipedia_la_enciclopedia_libre.md",
+    "actualizaciones_v4_deepseek.md",
+    "Generación_aumentada_por_recuperación__Wikipedia_la_enciclop.md"
+  ],
+  "created": "2026-02-27T21:22:39.266296",
+  "updated": "2026-02-27T21:42:40.611914",
+  "exec_ok": false,
+  "exec_out": "",
+  "approved": false,
+  "has_code": false,
+  "char_count": 0,
+  "confidence_score": 5,
+  "coherent": true,
+  "has_hallucination": false,
+  "validation_feedback": "Validación automática no disponible.",
+  "safe_to_approve": true
+}
