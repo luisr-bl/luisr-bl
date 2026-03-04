@@ -60,7 +60,7 @@ def _ddg_instant(query: str) -> list[dict]:
             DDGR_URL,
             params={"q": query, "format": "json", "no_html": 1, "skip_disambig": 1},
             timeout=TIMEOUT,
-            headers={"User-Agent": "MiniNotebookLM/2.1"},
+            headers={"User-Agent": "SandboxLM/4.0"},
         )
         r.raise_for_status()
         data = r.json()
@@ -99,7 +99,7 @@ def _ddg_html(query: str, n: int) -> list[dict]:
             "https://html.duckduckgo.com/html/",
             params={"q": query, "kl": "es-es"},
             timeout=TIMEOUT,
-            headers={"User-Agent": "Mozilla/5.0 MiniNotebookLM/2.1"},
+            headers={"User-Agent": "Mozilla/5.0 SandboxLM/4.0"},
         )
         r.raise_for_status()
         html = r.text

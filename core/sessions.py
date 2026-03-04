@@ -54,6 +54,16 @@ class SessionManager:
             filenames = [f for f in os.listdir(SESSIONS_DIR) if f.endswith(".json")]
         except OSError:
             return []
+
+        # Pre-sort by file modification time (newest first) — avoids loading ALL
+        # files when we only need the most recent `limit` sessions.
+        filenames.sort(
+            key=lambda f: os.path.getmtime(os.path.join(SESSIONS_DIR, f)),
+            reverse=True,
+        )
+        # Only read the most recent files
+        filenames = filenames[:limit]
+
         for fname in filenames:
             sid     = fname.replace(".json", "")
             history = self.get_history(sid)

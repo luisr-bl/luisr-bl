@@ -449,19 +449,25 @@ def get_experiment(exp_id: str) -> dict | None:
     if not meta:
         return None
     md_p = _md_path(exp_id)
-    meta["content"] = open(md_p, "r", encoding="utf-8").read() if os.path.exists(md_p) else ""
+    if os.path.exists(md_p):
+        with open(md_p, "r", encoding="utf-8") as f:
+            meta["content"] = f.read()
+    else:
+        meta["content"] = ""
     return meta
 
 
 def list_experiments(
     status_filter: str | None = None,
     limit:         int = 50,
+    include_preview: bool = False,
 ) -> list[dict]:
     results: list[dict] = []
     try:
         files = [f for f in os.listdir(EXPERIMENTS_DIR) if f.endswith(".meta.json")]
     except OSError:
         return []
+        
     for fname in files:
         exp_id = fname.replace(".meta.json", "")
         meta   = _load_meta(exp_id)
@@ -469,13 +475,23 @@ def list_experiments(
             continue
         if status_filter and meta.get("status") != status_filter:
             continue
-        md_p = _md_path(exp_id)
-        if os.path.exists(md_p):
-            raw = open(md_p, "r", encoding="utf-8").read()
-            idx = raw.find("## Resultado")
-            meta["preview"] = raw[idx + 12:][:200].strip() if idx >= 0 else raw[:200]
+            
+        if include_preview:
+            md_p = _md_path(exp_id)
+            if os.path.exists(md_p):
+                try:
+                    # Only read a portion of the file for preview
+                    with open(md_p, "r", encoding="utf-8", errors="replace") as f:
+                        raw = f.read(5000)
+                    idx = raw.find("## Resultado")
+                    meta["preview"] = raw[idx + 12:][:200].strip() if idx >= 0 else raw[:200]
+                except Exception:
+                    meta["preview"] = ""
+            else:
+                meta["preview"] = ""
         else:
             meta["preview"] = ""
+            
         results.append(meta)
     results.sort(key=lambda x: x.get("created", ""), reverse=True)
     return results[:limit]

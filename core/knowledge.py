@@ -260,9 +260,8 @@ class KnowledgeBase:
                                     trip.get("predicado", "RELACIONA"),
                                     contexto=trip.get("contexto", filename)
                                 )
-                                
             except Exception as e:
-                print(f"[Graph Extraction Error] {e}")
+                print(f"[!] Error saving metadata for {filename}: {e}")
 
     def get_metadata(self, filename: str) -> dict:
         meta_path = os.path.join(METADATA_DIR, f"{filename}.json")
@@ -629,21 +628,37 @@ class KnowledgeBase:
             fp_copy = dict(self.file_paths)
             fw_copy = dict(self.file_workspaces)
 
+        # Pre-compute indexed set (O(1) lookups instead of loading each cache file)
+        try:
+            indexed_set = {
+                f.replace(".embeddings.json", "")
+                for f in os.listdir(EMBEDDINGS_DIR)
+                if f.endswith(".embeddings.json")
+            }
+        except OSError:
+            indexed_set = set()
+
         docs: list[dict] = []
         for filename, path in fp_copy.items():
             if workspace and workspace != "all" and fw_copy.get(filename) != workspace:
                 continue
 
-            cache = self.embeddings.load_cache(filename)
+            is_indexed = filename in indexed_set
             meta  = self.get_metadata(filename)
             size  = os.path.getsize(path) if os.path.exists(path) else 0
+
+            # Only load chunk count when explicitly indexed (avoids parsing large JSON)
+            chunks = 0
+            if is_indexed:
+                cache = self.embeddings.load_cache(filename)
+                chunks = len(cache.get("chunks", [])) if cache else 0
 
             docs.append({
                 "filename":  filename,
                 "path":      path,
                 "workspace": fw_copy.get(filename, "general"),
-                "indexed":   bool(cache),
-                "chunks":    len(cache.get("chunks", [])) if cache else 0,
+                "indexed":   is_indexed,
+                "chunks":    chunks,
                 "size_kb":   round(size / 1024, 1),
                 "tags":      meta.get("tags", []),
                 "resumen":   meta.get("resumen", ""),

@@ -14,8 +14,11 @@ Nuevos endpoints v4.0:
 """
 import os
 import sys
+import json
 import tempfile
 import datetime
+import threading
+import queue as _queue
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Depends, BackgroundTasks
@@ -68,6 +71,11 @@ app.add_middleware(
 )
 
 FRONTEND_DIR = ROOT / "frontend"
+
+# Atomic counter — tracks how many queries are active (replaces boolean flag
+# that had a race condition when two concurrent queries ran simultaneously).
+_query_counter = 0
+_query_counter_lock = threading.Lock()
 
 
 # ── Optional token auth ───────────────────────────────────────────────────────
@@ -279,8 +287,6 @@ async def query_stream(req: QueryRequest, _auth=Auth):
       data: {"type": "done"}
       data: {"type": "error", "message": "..."}
     """
-    import json as _json
-
     if not req.query.strip():
         _http_error(400, "La consulta no puede estar vacía.")
     if len(req.query) > 2000:
@@ -293,10 +299,21 @@ async def query_stream(req: QueryRequest, _auth=Auth):
     strict    = bool(req.strict)
 
     def event(obj: dict) -> str:
-        return f"data: {_json.dumps(obj, ensure_ascii=False)}\n\n"
+        return f"data: {json.dumps(obj, ensure_ascii=False)}\n\n"
 
     def stream_generator():
-        """Synchronous generator — FastAPI runs it in a threadpool automatically."""
+        """
+        Synchronous generator — FastAPI runs it in a threadpool automatically.
+
+        For think-models (deepseek-r1), generate_stream() now accumulates all
+        raw tokens first, strips <think> blocks, then re-streams the clean
+        text. During that wait we send SSE keep-alive comments (: ping) so
+        browsers / proxies do not close the connection prematurely.
+        """
+
+        global _query_counter
+        with _query_counter_lock:
+            _query_counter += 1
         kb._query_active = True  # pause background indexing during this query
         try:
             session_id = sess_id or sessions.create_session()
@@ -322,6 +339,51 @@ async def query_stream(req: QueryRequest, _auth=Auth):
             sem_n     = int(evidence.get("semantic_results") or 0)
             strong_local = (max_score >= 0.55) or (sem_n >= 2 and max_score >= 0.48)
 
+            # ── Helper: stream tokens from a queue (with keep-alive pings) ─
+            _SENTINEL = object()
+
+            def _stream_from_queue(q: _queue.Queue):
+                """
+                Reads tokens from queue q and yields SSE events.
+                Sends a keep-alive comment every 15 s while waiting.
+                Stops when it sees the _SENTINEL marker.
+                """
+                nonlocal answer_text
+                while True:
+                    try:
+                        item = q.get(timeout=15)
+                    except _queue.Empty:
+                        # No token in 15 s → send keep-alive ping
+                        yield ": ping\n\n"
+                        continue
+                    if item is _SENTINEL:
+                        break
+                    if isinstance(item, Exception):
+                        raise item
+                    # item is a str token
+                    answer_text += item
+                    yield event({"type": "token", "text": item})
+
+            def _run_stream(prompt: str, q: _queue.Queue):
+                """Runs generate_stream in a background thread, pushing tokens to q."""
+                try:
+                    for tok in llm.generate_stream(prompt):
+                        q.put(tok)
+                except Exception as e:
+                    q.put(e)
+                finally:
+                    q.put(_SENTINEL)
+
+            def _yield_stream(prompt: str):
+                """Launch LLM in a thread and yield SSE events with keep-alive."""
+                q: _queue.Queue = _queue.Queue(maxsize=200)
+                t = threading.Thread(target=_run_stream, args=(prompt, q), daemon=True)
+                t.start()
+                yield from _stream_from_queue(q)
+                t.join()
+
+            # ──────────────────────────────────────────────────────────────
+
             if strict:
                 tier = 1
                 if not had_local_context:
@@ -330,9 +392,7 @@ async def query_stream(req: QueryRequest, _auth=Auth):
                     yield event({"type": "token", "text": msg})
                 else:
                     prompt = llm._build_strict_rag_prompt(snippets, query, history)
-                    for token in llm.generate_stream(prompt):
-                        answer_text += token
-                        yield event({"type": "token", "text": token})
+                    yield from _yield_stream(prompt)
                 sessions.append(session_id, query, answer_text.strip(), sources)
                 yield event({
                     "type":        "meta",
@@ -348,9 +408,7 @@ async def query_stream(req: QueryRequest, _auth=Auth):
 
             if had_local_context and strong_local:
                 prompt = llm._build_rag_prompt(snippets, query, history)
-                for token in llm.generate_stream(prompt):
-                    answer_text += token
-                    yield event({"type": "token", "text": token})
+                yield from _yield_stream(prompt)
                 if len(answer_text.strip()) < 10:
                     answer_text = ""
                     tier = 2
@@ -364,9 +422,7 @@ async def query_stream(req: QueryRequest, _auth=Auth):
                 had_local_context = False
                 print("[*] Tier 2 — LLM conocimiento general...", flush=True)
                 prompt = llm._build_general_prompt(query, history)
-                for token in llm.generate_stream(prompt):
-                    answer_text += token
-                    yield event({"type": "token", "text": token})
+                yield from _yield_stream(prompt)
 
                 # ── Tier 3: Web search ─────────────────────────────────────
                 if len(answer_text.strip()) < 10:
@@ -380,9 +436,7 @@ async def query_stream(req: QueryRequest, _auth=Auth):
                             sources = web_src
                             citations = []
                             prompt = llm._build_rag_prompt([web_ctx], query, history)
-                            for token in llm.generate_stream(prompt):
-                                answer_text += token
-                                yield event({"type": "token", "text": token})
+                            yield from _yield_stream(prompt)
                         else:
                             msg = "[🌐 Sin resultados web] No encontré información."
                             answer_text = msg
@@ -413,7 +467,11 @@ async def query_stream(req: QueryRequest, _auth=Auth):
             traceback.print_exc()
             yield event({"type": "error", "message": str(err)})
         finally:
-            kb._query_active = False  # always resume background indexing
+            with _query_counter_lock:
+                _query_counter -= 1
+                if _query_counter <= 0:
+                    _query_counter = 0
+                    kb._query_active = False  # resume bg indexing only when ALL queries are done
 
     return StreamingResponse(
         stream_generator(),

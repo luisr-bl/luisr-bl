@@ -138,7 +138,9 @@ class EmbeddingEngine:
         seen: set[str] = set()
         unique: list[str] = []
         for c in chunks:
-            key = c[:80]
+            # Use a hash for reliable dedup (the old 80-char prefix caused
+            # false collisions on chunks with similar headers).
+            key = hashlib.md5(c.encode("utf-8", errors="replace")).hexdigest()
             if key not in seen:
                 seen.add(key)
                 unique.append(c)
@@ -303,6 +305,13 @@ class EmbeddingEngine:
 
     def get_stats(self) -> dict:
         """Returns statistics about the embeddings directory."""
+        if not os.path.exists(EMBEDDINGS_DIR):
+            return {
+                "indexed_files": 0,
+                "total_chunks":  0,
+                "storage_mb":    0.0,
+                "numpy_enabled": _HAS_NUMPY,
+            }
         files  = [f for f in os.listdir(EMBEDDINGS_DIR) if f.endswith(".embeddings.json")]
         total_chunks = 0
         total_size   = 0
