@@ -22,8 +22,13 @@ const state = {
     availableModels: [],
     currentModel: '',
     currentWorkspace: 'all',
+    queryMode: 'rag',   // 'rag' | 'brain'
     isThinking: false,
     pollInterval: null,
+    // Voice
+    ttsEnabled: false,           // auto-read AI responses
+    isRecording: false,          // mic is actively listening
+    currentUtterance: null,      // current TTS utterance being spoken
 };
 
 /* ── DOM shortcuts ──────────────────────────────────────────────────────────── */
@@ -62,6 +67,8 @@ const el = {
     btnClearWorkspace: $('btnClearWorkspace'),
     queryInput: $('queryInput'),
     btnSend: $('btnSend'),
+    btnMic: $('btnMic'),
+    btnTTS: $('btnTTS'),
     btnClearChat: $('btnClearChat'),
     sessionBadge: $('sessionBadge'),
     toastContainer: $('toastContainer'),
@@ -433,15 +440,28 @@ async function sendQuery() {
     showTypingIndicator();
     scrollToBottom();
 
-    // Safety timeout: always unblock after 3 minutes no matter what
+    // ── Thinking timer — updates the typing indicator every second ──
+    const thinkStart = Date.now();
+    const thinkTimer = setInterval(() => {
+        const secs = Math.round((Date.now() - thinkStart) / 1000);
+        const timerEl = document.getElementById('thinkingTimer');
+        if (timerEl) timerEl.textContent = `Pensando… ${secs}s`;
+    }, 1000);
+
+    // Safety timeout: always unblock after 10 minutes
     const safetyTimer = setTimeout(() => {
         state.isThinking = false;
         el.btnSend.disabled = false;
         removeTypingIndicator();
-    }, 180_000);
+        clearInterval(thinkTimer);
+    }, 600_000);
 
     try {
-        const body = { query, session_id: state.sessionId || undefined };
+        const body = {
+            query,
+            session_id: state.sessionId || undefined,
+            strict: state.queryMode === 'brain',
+        };
         if (state.currentWorkspace && state.currentWorkspace !== 'all') {
             body.workspace = state.currentWorkspace;
         }
@@ -479,7 +499,10 @@ async function sendQuery() {
             buffer = lines.pop(); // keep incomplete last line
 
             for (const line of lines) {
+                // SSE keep-alive comment — ignore silently
+                if (line.startsWith(': ')) continue;
                 if (!line.startsWith('data: ')) continue;
+
                 let evt;
                 try { evt = JSON.parse(line.slice(6)); } catch { continue; }
 
@@ -507,6 +530,8 @@ async function sendQuery() {
                                 : '[🧠 Conocimiento general] No encontré información específica. Intenta reformular la pregunta.'
                         );
                     }
+                    // Auto-speak the response if TTS is enabled
+                    autoSpeak(fullText);
                     break;
 
                 } else if (evt.type === 'error') {
@@ -548,12 +573,17 @@ async function sendQuery() {
         showToast('error', '❌', e.message);
     } finally {
         clearTimeout(safetyTimer);
+        clearInterval(thinkTimer);
         state.isThinking = false;
         el.btnSend.disabled = false;
         // Small delay before refocusing so DOM is settled
         setTimeout(() => el.queryInput.focus(), 100);
     }
 }
+
+
+
+
 
 
 function appendMessage(role, text, streaming = false) {
@@ -564,6 +594,16 @@ function appendMessage(role, text, streaming = false) {
         : '<div class="msg-avatar ai">🧠</div>';
     const author = role === 'user' ? 'Tú' : 'SandboxLM';
 
+    // Speaker button for AI messages (TTS)
+    const speakerBtn = role === 'ai'
+        ? `<button class="btn-speak" title="Leer en voz alta" onclick="speakMessage(this)">
+             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+               <path d="M15.54 8.46a5 5 0 010 7.07"/>
+             </svg>
+           </button>`
+        : '';
+
     // In streaming mode, create a span with class msg-text that we can update
     const bodyHtml = streaming
         ? `<div class="markdown-body msg-text"></div>`
@@ -571,7 +611,7 @@ function appendMessage(role, text, streaming = false) {
 
     div.innerHTML = `${avatar}
     <div class="msg-content">
-      <div class="msg-author">${author}</div>
+      <div class="msg-author">${author} ${speakerBtn}</div>
       ${bodyHtml}
     </div>`;
     el.messages.appendChild(div);
@@ -788,6 +828,27 @@ el.btnClearWorkspace.addEventListener('click', () => {
     loadDocuments();
 });
 
+// ── RAG / Brain mode toggle ──────────────────────────────────────────────────
+document.querySelectorAll('.rag-toggle-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const mode = btn.dataset.mode;          // 'rag' | 'brain'
+        if (mode === state.queryMode) return;   // already active — no-op
+
+        state.queryMode = mode;
+
+        // Update button active states
+        document.querySelectorAll('.rag-toggle-btn').forEach(b =>
+            b.classList.toggle('active', b.dataset.mode === mode));
+
+        // Visual feedback toast
+        if (mode === 'brain') {
+            showToast('info', '🧠', 'Modo Cerebro activado — usa solo el conocimiento interno del modelo');
+        } else {
+            showToast('info', '📚', 'Modo RAG activado — busca en tus documentos locales');
+        }
+    });
+});
+
 // Stats
 el.btnStats.addEventListener('click', showStats);
 el.btnCloseStats.addEventListener('click', () => { el.statsModal.hidden = true; });
@@ -849,12 +910,215 @@ el.sourcesBar.querySelector('.sources-label').addEventListener('click', () => {
 // Escape hides sources bar
 document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
+        // Stop TTS if speaking
+        if (window.speechSynthesis && window.speechSynthesis.speaking) {
+            window.speechSynthesis.cancel();
+            document.querySelectorAll('.btn-speak.speaking').forEach(b => b.classList.remove('speaking'));
+        }
+        // Stop mic if recording
+        if (state.isRecording && state._recognition) {
+            state._recognition.stop();
+        }
         if (!el.statsModal.hidden) { el.statsModal.hidden = true; return; }
         if (!el.quizModal.hidden) { el.quizModal.hidden = true; return; }
         if (!el.summaryModal.hidden) { el.summaryModal.hidden = true; return; }
         if (!el.sourcesBar.hidden) { el.sourcesBar.hidden = true; }
     }
 });
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   🎙️ VOICE INPUT (Speech-to-Text) — 100% Local via Web Speech API
+══════════════════════════════════════════════════════════════════════════════ */
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function initVoiceInput() {
+    if (!SpeechRecognition) {
+        el.btnMic.title = 'Tu navegador no soporta Speech Recognition (usa Chrome o Edge)';
+        el.btnMic.style.opacity = '0.3';
+        el.btnMic.style.cursor = 'not-allowed';
+        return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'es-ES';            // Default: Spanish
+    recognition.interimResults = true;      // Show words as they're recognized
+    recognition.continuous = true;          // Keep listening until manually stopped
+    recognition.maxAlternatives = 1;
+    state._recognition = recognition;
+
+    recognition.onstart = () => {
+        state.isRecording = true;
+        el.btnMic.classList.add('recording');
+        el.btnMic.title = 'Escuchando... (clic para detener)';
+        showToast('info', '🎙️', 'Escuchando... habla ahora');
+    };
+
+    recognition.onend = () => {
+        state.isRecording = false;
+        el.btnMic.classList.remove('recording');
+        el.btnMic.title = 'Dictar con micrófono (Speech-to-Text)';
+    };
+
+    recognition.onerror = (event) => {
+        state.isRecording = false;
+        el.btnMic.classList.remove('recording');
+        if (event.error === 'not-allowed') {
+            showToast('error', '🎙️', 'Permiso de micrófono denegado. Habilítalo en la configuración del navegador.');
+        } else if (event.error !== 'aborted') {
+            showToast('error', '🎙️', `Error de voz: ${event.error}`);
+        }
+    };
+
+    let finalTranscript = '';
+
+    recognition.onresult = (event) => {
+        let interimTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+                finalTranscript += transcript + ' ';
+            } else {
+                interimTranscript += transcript;
+            }
+        }
+        // Show in textarea with interim results in gray
+        el.queryInput.value = finalTranscript + interimTranscript;
+        el.queryInput.dispatchEvent(new Event('input')); // auto-resize
+    };
+
+    el.btnMic.addEventListener('click', () => {
+        if (state.isRecording) {
+            recognition.stop();
+            // Trim the final text
+            el.queryInput.value = el.queryInput.value.trim();
+        } else {
+            finalTranscript = el.queryInput.value ? el.queryInput.value + ' ' : '';
+            recognition.start();
+        }
+    });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   🔊 VOICE OUTPUT (Text-to-Speech) — 100% Local via SpeechSynthesis API
+══════════════════════════════════════════════════════════════════════════════ */
+
+function initVoiceOutput() {
+    if (!window.speechSynthesis) {
+        el.btnTTS.title = 'Tu navegador no soporta Text-to-Speech';
+        el.btnTTS.style.opacity = '0.3';
+        el.btnTTS.style.cursor = 'not-allowed';
+        return;
+    }
+
+    // TTS Toggle button
+    el.btnTTS.addEventListener('click', () => {
+        state.ttsEnabled = !state.ttsEnabled;
+        el.btnTTS.classList.toggle('tts-active', state.ttsEnabled);
+        if (state.ttsEnabled) {
+            showToast('info', '🔊', 'Lectura en voz alta activada');
+        } else {
+            // Stop any current speech
+            window.speechSynthesis.cancel();
+            document.querySelectorAll('.btn-speak.speaking').forEach(b => b.classList.remove('speaking'));
+            showToast('info', '🔇', 'Lectura en voz alta desactivada');
+        }
+    });
+}
+
+/**
+ * Strips markdown/HTML tags to get clean text for TTS.
+ */
+function stripForTTS(text) {
+    return text
+        .replace(/```[\s\S]*?```/g, ' (bloque de código omitido) ')  // code blocks
+        .replace(/`[^`]+`/g, '')             // inline code
+        .replace(/#{1,6}\s*/g, '')           // headers
+        .replace(/\*{1,2}([^*]+)\*{1,2}/g, '$1')  // bold/italic
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')   // links
+        .replace(/[\-\*]\s/g, ', ')          // list items
+        .replace(/\n{2,}/g, '. ')            // paragraphs
+        .replace(/\n/g, ' ')                 // newlines
+        .replace(/\s{2,}/g, ' ')             // extra spaces
+        .trim();
+}
+
+/**
+ * Speaks the given text using the SpeechSynthesis API.
+ * Returns the SpeechSynthesisUtterance for control.
+ */
+function speakText(text, onEnd) {
+    if (!window.speechSynthesis) return null;
+
+    // Cancel any in-progress speech
+    window.speechSynthesis.cancel();
+
+    const clean = stripForTTS(text);
+    if (!clean || clean.length < 3) return null;
+
+    const utterance = new SpeechSynthesisUtterance(clean);
+    utterance.lang = 'es-ES';
+    utterance.rate = 1.05;       // slightly faster than default
+    utterance.pitch = 1.0;
+    utterance.volume = 1.0;
+
+    // Try to pick a good Spanish voice
+    const voices = window.speechSynthesis.getVoices();
+    const esVoice = voices.find(v => v.lang.startsWith('es') && v.localService)
+        || voices.find(v => v.lang.startsWith('es'));
+    if (esVoice) utterance.voice = esVoice;
+
+    utterance.onend = () => {
+        state.currentUtterance = null;
+        if (onEnd) onEnd();
+    };
+
+    state.currentUtterance = utterance;
+    window.speechSynthesis.speak(utterance);
+    return utterance;
+}
+
+/**
+ * Called when user clicks a speaker button on an AI message.
+ */
+window.speakMessage = function (btnEl) {
+    // If already speaking this message, stop
+    if (btnEl.classList.contains('speaking')) {
+        window.speechSynthesis.cancel();
+        btnEl.classList.remove('speaking');
+        return;
+    }
+
+    // Stop other speakers
+    document.querySelectorAll('.btn-speak.speaking').forEach(b => b.classList.remove('speaking'));
+    window.speechSynthesis.cancel();
+
+    // Get the text content from the sibling markdown-body
+    const msgContent = btnEl.closest('.msg-content');
+    const mdBody = msgContent ? msgContent.querySelector('.markdown-body') : null;
+    if (!mdBody) return;
+
+    const text = mdBody.innerText || mdBody.textContent;
+    btnEl.classList.add('speaking');
+
+    speakText(text, () => {
+        btnEl.classList.remove('speaking');
+    });
+};
+
+/**
+ * Auto-speaks the text if TTS is enabled (called after AI response is complete).
+ */
+function autoSpeak(text) {
+    if (!state.ttsEnabled || !text) return;
+    speakText(text);
+}
+
+// Pre-load voices (Chrome loads them asynchronously)
+if (window.speechSynthesis) {
+    window.speechSynthesis.getVoices();
+    window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+}
 
 /* ══════════════════════════════════════════════════════════════════════════════
    INIT
@@ -865,6 +1129,8 @@ async function init() {
     await loadWorkspaces();
     await loadDocuments();
     await loadSessions();
+    initVoiceInput();
+    initVoiceOutput();
     state.pollInterval = setInterval(pollStatus, 4000);
     el.queryInput.focus();
 }
@@ -1627,4 +1893,5 @@ function showGraphSidebar(nodeData, graphData) {
           `).join('')
         : '<div class="doc-empty">Sin conexiones visibles con el umbral actual.</div>';
 }
+
 

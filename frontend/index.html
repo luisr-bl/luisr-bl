@@ -17,7 +17,7 @@
     href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
   <script src="https://d3js.org/d3.v7.min.js"></script>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=4.1" />
 </head>
 
 <body>
@@ -27,8 +27,8 @@
     <div class="topbar-left">
       <div class="logo">
         <span class="logo-icon">🧠</span>
-        <span class="logo-text">Mini <strong>NotebookLM</strong></span>
-        <span class="logo-badge">v4.0</span>
+        <span class="logo-text"><strong>SandboxLM</strong></span>
+        <span class="logo-badge">v4.0.1</span>
       </div>
     </div>
 
@@ -46,6 +46,14 @@
           <option value="">Cargando...</option>
         </select>
       </div>
+      <!-- Voice Output Toggle -->
+      <button id="btnTTS" class="btn-icon btn-tts" title="Activar/desactivar lectura en voz alta">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <path d="M15.54 8.46a5 5 0 010 7.07" />
+          <path d="M19.07 4.93a10 10 0 010 14.14" />
+        </svg>
+      </button>
       <!-- Lab button -->
       <button id="btnLab" class="btn-icon btn-lab-glow" title="Laboratorio de experimentos">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -228,12 +236,38 @@
         <div class="input-wrap">
           <textarea id="queryInput" class="query-input"
             placeholder="Escribe tu pregunta... (Enter para enviar, Shift+Enter para nueva línea)" rows="1"></textarea>
+          <button class="btn-mic" id="btnMic" title="Dictar con micrófono (Speech-to-Text)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
+              <path d="M19 10v2a7 7 0 01-14 0v-2" />
+              <line x1="12" y1="19" x2="12" y2="23" />
+              <line x1="8" y1="23" x2="16" y2="23" />
+            </svg>
+          </button>
           <button class="btn-send" id="btnSend" title="Enviar">
             <svg viewBox="0 0 24 24" fill="currentColor">
               <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
             </svg>
           </button>
         </div>
+        <div class="input-options">
+          <div class="rag-toggle-wrap">
+            <span class="rag-label">Modo:</span>
+            <div class="rag-toggle" id="ragToggle">
+              <button class="rag-toggle-btn active" data-mode="rag" title="Usar tus documentos como fuente de verdad">
+                <span class="rag-toggle-icon">📚</span>
+                <span class="rag-toggle-text">RAG</span>
+              </button>
+              <button class="rag-toggle-btn" data-mode="brain"
+                title="Usar solo el conocimiento interno del modelo (más rápido)">
+                <span class="rag-toggle-icon">🧠</span>
+                <span class="rag-toggle-text">Cerebro</span>
+              </button>
+              <div class="rag-toggle-slider"></div>
+            </div>
+          </div>
+        </div>
+
         <div class="input-meta">
           <span id="sessionBadge" class="session-badge">Sesión: nueva</span>
           <button class="btn-text" id="btnClearChat">Limpiar chat</button>
@@ -467,7 +501,7 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=4.1"></script>
 </body>
 
 </html>

@@ -1,5 +1,5 @@
 """
-config.py — Configuración centralizada de SandboxLM v2.1
+config.py — Configuración centralizada de SandboxLM v4.0.1
 Todos los parámetros del sistema en un solo lugar.
 """
 import os
@@ -32,15 +32,17 @@ OLLAMA_API_URL   = "http://127.0.0.1:11434/api"
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  BÚSQUEDA Y VECTORIZACIÓN
-#  Ajustados para sacar el máximo provecho al contexto más amplio de deepseek-r1
+#  NOTA: MAX_CONTEXT_CHARS debe ser menor que la ventana del modelo (num_ctx).
+#  deepseek-r1:8b  →  num_ctx 16384 (≈ 12 000 chars usables para contexto)
+#  Dejar MAX_CONTEXT_CHARS > num_ctx causa que el modelo se bloquee.
 # ─────────────────────────────────────────────────────────────────────────────
-MAX_EMBEDDING_FILES_PER_SEARCH = 40   # Más archivos → mejor cobertura semántica
-MAX_CONTEXT_CHARS              = 16000 # deepseek-r1 prefiere contexto mas amplio
-CHAT_HISTORY_LIMIT             = 3    # Coincide con la Fuente de Verdad (sandboxlm_truth.md)
-CHUNK_SIZE                     = 1000 # Tamaño de fragmento en caracteres
-CHUNK_OVERLAP                  = 150  # Solapamiento entre chunks para mejor contexto
-SIMILARITY_THRESHOLD           = 0.38 # Umbral ligeramente más bajo → más contexto recuperado
-TOP_K_RESULTS                  = 6    # Un resultado más por búsqueda
+MAX_EMBEDDING_FILES_PER_SEARCH = 20   # Archivos revisados en búsqueda semántica
+MAX_CONTEXT_CHARS              = 6000  # Límite de texto RAG enviado al modelo (<<num_ctx)
+CHAT_HISTORY_LIMIT             = 5    # Turnos de historial incluidos en el prompt
+CHUNK_SIZE                     = 800  # Tamaño de fragmento en caracteres
+CHUNK_OVERLAP                  = 100  # Solapamiento entre chunks
+SIMILARITY_THRESHOLD           = 0.40 # Umbral de similitud semántica
+TOP_K_RESULTS                  = 4    # Resultados semánticos máximos por búsqueda
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  LABORATORIO
